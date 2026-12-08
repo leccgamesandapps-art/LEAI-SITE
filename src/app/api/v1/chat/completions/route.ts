@@ -98,7 +98,12 @@ export async function GET() {
         object: "model",
         created: 1730000000,
         owned_by: "leai",
-        ...info,
+        name: info.name,
+        version: info.version,
+        description: info.description,
+        status: info.status,
+        apiAvailable: info.apiAvailable,
+        capabilities: info.capabilities,
       },
     ],
   });
