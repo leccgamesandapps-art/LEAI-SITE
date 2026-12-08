@@ -76,9 +76,10 @@ export const db = {
     store.users.delete(id);
     store.usersByEmail.delete(user.email.toLowerCase());
     store.usersByUsername.delete(user.username.toLowerCase());
-    for (const [kid, key] of store.apiKeys) {
+    // Use Array.from to avoid downlevelIteration requirement
+    Array.from(store.apiKeys.entries()).forEach(([kid, key]) => {
       if (key.userId === id) store.apiKeys.delete(kid);
-    }
+    });
     return true;
   },
 
