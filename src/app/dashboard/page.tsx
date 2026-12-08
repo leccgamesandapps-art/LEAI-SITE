@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
-type Tab = "home" | "models" | "apikeys";
+type Tab = "home" | "models" | "apikeys" | "playground";
 
 interface UserInfo {
   id: string;
@@ -27,6 +27,11 @@ interface ApiKeyItem {
   lastUsedAt: string | null;
 }
 
+interface ChatMsg {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("home");
@@ -39,9 +44,16 @@ export default function DashboardPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
 
+  // Playground state
+  const [playKey, setPlayKey] = useState("");
+  const [playInput, setPlayInput] = useState("");
+  const [playMessages, setPlayMessages] = useState<ChatMsg[]>([]);
+  const [playLoading, setPlayLoading] = useState(false);
+  const [playError, setPlayError] = useState("");
+
   useEffect(() => {
     const hash = window.location.hash.replace("#", "") as Tab;
-    if (hash === "models" || hash === "apikeys" || hash === "home") {
+    if (hash === "models" || hash === "apikeys" || hash === "home" || hash === "playground") {
       setTab(hash);
     }
   }, []);
@@ -128,6 +140,45 @@ export default function DashboardPage() {
     }
   }
 
+  async function sendPlayground() {
+    if (!playInput.trim() || !playKey.trim()) {
+      setPlayError("Enter an API key and a message");
+      return;
+    }
+    setPlayError("");
+    setPlayLoading(true);
+    const userMsg: ChatMsg = { role: "user", content: playInput.trim() };
+    const nextMessages = [...playMessages, userMsg];
+    setPlayMessages(nextMessages);
+    setPlayInput("");
+
+    try {
+      const res = await fetch("/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${playKey.trim()}`,
+        },
+        body: JSON.stringify({
+          model: "lexus-ai-1.0",
+          messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPlayError(data?.error?.message || data?.error || "Request failed");
+        setPlayLoading(false);
+        return;
+      }
+      const content = data?.choices?.[0]?.message?.content || "(empty response)";
+      setPlayMessages((prev) => [...prev, { role: "assistant", content }]);
+    } catch {
+      setPlayError("Network error");
+    } finally {
+      setPlayLoading(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-zinc-400">
@@ -156,13 +207,13 @@ export default function DashboardPage() {
       </header>
 
       <div className="max-w-6xl mx-auto w-full px-4 py-8 flex flex-col md:flex-row gap-8">
-        {/* Sidebar */}
         <aside className="md:w-48 shrink-0">
           <nav className="flex md:flex-col gap-1">
             {([
               ["home", "Home"],
               ["models", "Models"],
               ["apikeys", "API Keys"],
+              ["playground", "Playground"],
             ] as const).map(([id, label]) => (
               <button
                 key={id}
@@ -179,7 +230,6 @@ export default function DashboardPage() {
           </nav>
         </aside>
 
-        {/* Content */}
         <main className="flex-1 min-w-0">
           {error && (
             <p className="mb-4 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
@@ -224,6 +274,12 @@ export default function DashboardPage() {
                 >
                   Manage API Keys
                 </button>
+                <button
+                  onClick={() => switchTab("playground")}
+                  className="border border-zinc-700 hover:border-zinc-500 px-4 py-2 rounded-lg text-sm transition"
+                >
+                  Open Playground
+                </button>
                 <Link
                   href="/docs"
                   className="border border-zinc-700 hover:border-zinc-500 px-4 py-2 rounded-lg text-sm transition"
@@ -259,6 +315,7 @@ export default function DashboardPage() {
                 </ul>
                 <p className="mt-4 text-xs text-zinc-500">
                   Note: Full independent inference requires an upstream provider key or a dedicated model server.
+                  Set UPSTREAM_API_KEY in Vercel environment variables.
                 </p>
               </div>
             </div>
@@ -322,6 +379,73 @@ export default function DashboardPage() {
                     )}
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {tab === "playground" && (
+            <div className="space-y-4">
+              <h1 className="text-2xl font-semibold">Playground</h1>
+              <p className="text-sm text-zinc-400">
+                Test LEXUS AI 1.0 with one of your API keys. Create a key in the API Keys tab first.
+              </p>
+
+              <div>
+                <label className="block text-xs text-zinc-500 mb-1">API Key</label>
+                <input
+                  type="password"
+                  value={playKey}
+                  onChange={(e) => setPlayKey(e.target.value)}
+                  placeholder="leai_..."
+                  className="w-full rounded-lg bg-black/40 border border-zinc-700 px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="rounded-xl border border-zinc-800 bg-[#12121a] p-4 min-h-[240px] max-h-[400px] overflow-y-auto space-y-3">
+                {playMessages.length === 0 && (
+                  <p className="text-sm text-zinc-500">No messages yet. Send a prompt below.</p>
+                )}
+                {playMessages.map((m, i) => (
+                  <div
+                    key={i}
+                    className={`text-sm rounded-lg px-3 py-2 ${
+                      m.role === "user"
+                        ? "bg-blue-600/15 border border-blue-500/20 ml-8"
+                        : "bg-zinc-800/60 border border-zinc-700/50 mr-8"
+                    }`}
+                  >
+                    <span className="text-xs text-zinc-500 block mb-1">{m.role}</span>
+                    <div className="whitespace-pre-wrap">{m.content}</div>
+                  </div>
+                ))}
+                {playLoading && (
+                  <p className="text-sm text-zinc-500">LEXUS AI is thinking...</p>
+                )}
+              </div>
+
+              {playError && (
+                <p className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+                  {playError}
+                </p>
+              )}
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={playInput}
+                  onChange={(e) => setPlayInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendPlayground()}
+                  placeholder="Message LEXUS AI 1.0..."
+                  className="flex-1 rounded-lg bg-black/40 border border-zinc-700 px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500"
+                  disabled={playLoading}
+                />
+                <button
+                  onClick={sendPlayground}
+                  disabled={playLoading}
+                  className="bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white px-4 py-2 rounded-lg text-sm font-medium transition"
+                >
+                  Send
+                </button>
               </div>
             </div>
           )}
