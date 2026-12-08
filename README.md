@@ -1,66 +1,101 @@
 # LEAI SITE
 
-**LEAI SITE** is a real AI model platform powered by **LEXUS AI 1.0**.
+**LEAI SITE** is an AI platform powered by **LEXUS AI 1.0** — your own model identity on your own inference backend.
 
-- Website: https://leai-site.vercel.app
 - GitHub: https://github.com/leccgamesandapps-art/LEAI-SITE
-- Model: lexus-ai-1.0
-- API Base: https://leai-site.vercel.app/api/v1
+- Model ID: `lexus-ai-1.0`
+- API: OpenAI-compatible `POST /api/v1/chat/completions`
 
-## Features
+## Design principle
 
-- User authentication (sign up / sign in) with secure password hashing
-- Persistent user accounts (in-memory demo store; replace with real DB for production)
-- API key generation, listing, revocation
-- OpenAI-compatible Chat Completions API
-- Dashboard with usage stats
-- Documentation
-- Dark modern UI, fully responsive
+**No paid AI API required.**
 
-## LEXUS AI 1.0
+LEXUS AI 1.0 is **not** a rename of Grok or OpenAI.  
+The website is the gateway. The actual brain runs on **your** machine or GPU server (Ollama, vLLM, llama.cpp, etc.).
 
-Single model: `lexus-ai-1.0`
+## Quick start — run your own model (Ollama)
 
-Requires upstream provider credentials (OpenAI-compatible).
+### 1. Install Ollama (free)
 
-Set in Vercel environment variables:
+- Windows / Mac / Linux: https://ollama.com
 
-```
-UPSTREAM_API_KEY=your_key_here
-UPSTREAM_BASE_URL=https://api.x.ai/v1   # or https://api.openai.com/v1
-JWT_SECRET=a-long-random-secret
-```
-
-If `UPSTREAM_API_KEY` is not set, the model status will show as configuration required.
-
-## Database
-
-This version uses an in-memory store for demonstration on the serverless platform.
-For production persistence, connect Vercel KV, Postgres, or Neon and update `src/lib/db.ts`.
-
-## Local Development
+### 2. Pull an open-weight model
 
 ```bash
-npm install
-cp .env.example .env.local
-# edit .env.local
+ollama pull llama3.2
+# or: ollama pull qwen2.5
+# or: ollama pull phi3
+```
+
+### 3. Confirm Ollama is running
+
+```bash
+curl http://127.0.0.1:11434/v1/models
+```
+
+### 4. Point LEAI SITE at Ollama
+
+In Vercel → Project → Settings → Environment Variables:
+
+```
+JWT_SECRET=your-long-random-secret
+INFERENCE_BASE_URL=https://YOUR-PUBLIC-OLLAMA-URL/v1
+INFERENCE_MODEL=llama3.2
+INFERENCE_API_KEY=ollama
+```
+
+**Important:** Vercel cannot reach `127.0.0.1` on your PC.  
+For a public site you must expose Ollama (or vLLM) with a public URL, for example:
+
+- A VPS with Ollama + nginx
+- A tunnel (Cloudflare Tunnel, ngrok) pointing to local Ollama
+- A GPU cloud instance running Ollama/vLLM
+
+Local-only testing:
+
+```bash
+# .env.local
+INFERENCE_BASE_URL=http://127.0.0.1:11434/v1
+INFERENCE_MODEL=llama3.2
 npm run dev
 ```
 
-## Deployment
+## Environment variables
 
-Connected to Vercel via GitHub. Push to main to deploy.
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `JWT_SECRET` | Yes | Session signing secret |
+| `INFERENCE_BASE_URL` | Yes for AI | Your Ollama/vLLM base, e.g. `http://host:11434/v1` |
+| `INFERENCE_MODEL` | Recommended | Weight name on your server (`llama3.2`, `qwen2.5`, …) |
+| `INFERENCE_API_KEY` | Optional | Token if your server needs one (Ollama accepts any) |
 
-## API Example
+## Features
+
+- User sign up / sign in (hashed passwords, HTTP-only cookies)
+- API key create / list / revoke
+- OpenAI-compatible chat completions
+- Dashboard + Playground
+- LEXUS AI system prompt identity layer
+- Self-hosted inference only (no paid AI vendor required)
+
+## API example
 
 ```bash
-curl https://leai-site.vercel.app/api/v1/chat/completions \
+curl https://YOUR-LEAI-SITE/api/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Authorization: Bearer YOUR_LEAI_API_KEY" \
   -d '{
     "model": "lexus-ai-1.0",
     "messages": [{"role": "user", "content": "Hello LEXUS AI!"}]
   }'
 ```
 
-Made with LEAI.
+Clients always see model id `lexus-ai-1.0`. The real weights name stays on your server.
+
+## Database note
+
+Current store is in-memory (fine for demos). For production persistence use Neon, Firestore, or similar and replace `src/lib/db.ts`.
+
+## License
+
+Your project. Model weights follow their own licenses (Llama, Qwen, etc.).
